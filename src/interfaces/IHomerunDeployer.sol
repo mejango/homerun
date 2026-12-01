@@ -25,6 +25,12 @@ interface IHomerunDeployer is IJBPayerTracker {
     /// @param caller The address that launched it.
     event FundLaunched(uint256 indexed projectId, address indexed owner, address caller);
 
+    /// @notice Emitted when the minimum gas configured for FUND sucker mappings to a remote chain is updated.
+    /// @param chainId The remote chain ID.
+    /// @param minGas The new minimum gas value.
+    /// @param caller The address that updated it.
+    event FundSuckerMinGasUpdated(uint256 indexed chainId, uint32 minGas, address caller);
+
     /// @notice Emitted when a FUND's INCOME is deployed with its initial allocation recorded for the owner.
     /// @param fundProjectId The ID of the FUND project.
     /// @param incomeProjectId The ID of the new INCOME project.
@@ -56,10 +62,6 @@ interface IHomerunDeployer is IJBPayerTracker {
     /// @notice The cash out tax rate a FUND launches with, out of `JBConstants.MAX_CASH_OUT_TAX_RATE`.
     /// @return rate The tax rate.
     function FUND_CASH_OUT_TAX_RATE() external view returns (uint16 rate);
-
-    /// @notice The CCIP gas allowance every FUND sucker mapping uses.
-    /// @return minGas The gas allowance.
-    function FUND_SUCKER_MIN_GAS() external view returns (uint32 minGas);
 
     /// @notice The FUND issued per unit of USD paid, as a fixed point number with 18 decimals.
     /// @return weight The issuance weight.
@@ -131,6 +133,11 @@ interface IHomerunDeployer is IJBPayerTracker {
         external
         pure
         returns (bytes32 salt);
+
+    /// @notice The minimum gas a FUND sucker mapping reserves for claims on a remote chain. Defaults to zero.
+    /// @param chainId The remote chain ID.
+    /// @return minGas The gas allowance.
+    function fundSuckerMinGasOf(uint256 chainId) external view returns (uint32 minGas);
 
     /// @notice The INCOME project a FUND launched, if any.
     /// @param fundProjectId The ID of the FUND project.
@@ -205,4 +212,10 @@ interface IHomerunDeployer is IJBPayerTracker {
     /// @dev Only the binding deployer can call this, once.
     /// @param chains One entry per linked chain, in ascending chain ID, including this chain.
     function setChainSpecificConstants(HomerunChainConfig[] calldata chains) external;
+
+    /// @notice Sets the minimum gas a FUND sucker mapping reserves for claims on a remote chain.
+    /// @dev Only the binding deployer (`HOMERUN_CONFIGURATOR`) can call this.
+    /// @param chainId The remote chain ID.
+    /// @param minGas The new minimum gas value for new FUND sucker mappings targeting `chainId`.
+    function setFundSuckerMinGas(uint256 chainId, uint32 minGas) external;
 }
