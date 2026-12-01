@@ -510,11 +510,12 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
     /// @param chainId The remote chain ID.
     /// @param minGas The minimum gas value to configure for new FUND sucker mappings targeting `chainId`.
     function setFundSuckerMinGas(uint256 chainId, uint32 minGas) external override {
-        if (msg.sender != _DEPLOYER) revert HomerunDeployer_Unauthorized(msg.sender);
+        address caller = _msgSender();
+        if (caller != _DEPLOYER) revert HomerunDeployer_Unauthorized(caller);
 
         fundSuckerMinGasOf[chainId] = minGas;
 
-        emit FundSuckerMinGasUpdated({chainId: chainId, minGas: minGas, caller: msg.sender});
+        emit FundSuckerMinGasUpdated({chainId: chainId, minGas: minGas, caller: caller});
     }
 
     //*********************************************************************//
@@ -826,7 +827,9 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
             // Bridge USDC to that chain's USDC, pairing with the same-address peer the omnichain deployer derives.
             JBTokenMapping[] memory mappings = new JBTokenMapping[](1);
             mappings[0] = JBTokenMapping({
-                localToken: USDC, minGas: fundSuckerMinGasOf[remoteChain], remoteToken: bytes32(uint256(uint160(remoteUsdc)))
+                localToken: USDC,
+                minGas: fundSuckerMinGasOf[remoteChain],
+                remoteToken: bytes32(uint256(uint160(remoteUsdc)))
             });
             deployerConfigurations[i] = JBSuckerDeployerConfig({
                 deployer: IJBSuckerDeployer(peerSuckerDeployers[i]), peer: bytes32(0), mappings: mappings
