@@ -83,7 +83,7 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
     error HomerunDeployer_NothingToMint(uint256 fundProjectId);
 
     /// @notice Thrown when the caller is not the FUND's owner, a project NFT arrives from anywhere but `PROJECTS`, or
-    /// someone other than the binding deployer sets the chain-specific constants.
+    /// someone other than the binding deployer sets the chain-specific constants or sucker minimum gas.
     error HomerunDeployer_Unauthorized(address caller);
 
     /// @notice Thrown when a project was not launched as a FUND through this contract, so it cannot have an INCOME.
@@ -132,11 +132,6 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
     // --------------- public immutable stored properties ---------------- //
     //*********************************************************************//
 
-    /// @notice The gas every FUND sucker mapping reserves on the remote chain for a claim.
-    /// @dev Set at deployment: a gas number is tuned to one set of gas rules, so it belongs to the deployment
-    /// configuration, not to this code.
-    uint32 public immutable override FUND_SUCKER_MIN_GAS;
-
     /// @notice The pay hook installed on every FUND. Its owner-managed allowlist gates payment beneficiaries.
     IHomerunAllowlistHook public immutable override ALLOWLIST_HOOK;
 
@@ -183,6 +178,12 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
     /// @dev Set once by `_DEPLOYER` through `setChainSpecificConstants`. Zero until then.
     address public override USDC;
 
+    /// @notice The minimum gas a FUND sucker mapping reserves for claims on a remote chain.
+    /// @dev Defaults to zero, which lets CCIP sucker callers size `messagingGasLimit` dynamically. Updatable by
+    /// `_DEPLOYER` through `setFundSuckerMinGas` so gas limits are never frozen in bytecode.
+    /// @custom:param chainId The remote chain ID.
+    mapping(uint256 chainId => uint32 minGas) public override fundSuckerMinGasOf;
+
     /// @notice The INCOME project a FUND launched, if any.
     /// @custom:param fundProjectId The ID of the FUND project.
     mapping(uint256 fundProjectId => uint256 incomeProjectId) public override incomeProjectIdOf;
@@ -225,19 +226,15 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
     /// @param revDeployer The revnet deployer INCOME is launched through.
     /// @param omnichainDeployer The omnichain deployer every FUND is launched through.
     /// @param allowlistHook The pay hook installed on every FUND.
-    /// @param deployer The address allowed to set the chain-specific constants, once.
-    /// @param fundSuckerMinGas The gas every FUND sucker mapping reserves on the remote chain for a claim. A number
-    /// tuned to one set of gas rules, so it lives in the deployment configuration rather than in this code.
+    /// @param deployer The address allowed to set the chain-specific constants and update sucker minimum gas.
     constructor(
         IREVDeployer revDeployer,
         IJBOmnichainDeployer omnichainDeployer,
         IHomerunAllowlistHook allowlistHook,
-        address deployer,
-        uint32 fundSuckerMinGas
+        address deployer
     )
         ERC2771Context(JBOmnichainDeployer(address(omnichainDeployer)).trustedForwarder())
     {
-        FUND_SUCKER_MIN_GAS = fundSuckerMinGas;
         REV_DEPLOYER = revDeployer;
         CONTROLLER = REV_DEPLOYER.CONTROLLER();
         PROJECTS = CONTROLLER.PROJECTS();
@@ -505,6 +502,19 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
         }
 
         USDC = localUsdc;
+    }
+
+    /// @notice Sets the minimum gas a FUND sucker mapping reserves for claims on a remote chain.
+    /// @dev Callable only by `_DEPLOYER` (`HOMERUN_CONFIGURATOR`). Defaults to zero so CCIP callers can size
+    /// `messagingGasLimit` dynamically; updatable whenever cross-chain gas rules change.
+    /// @param chainId The remote chain ID.
+    /// @param minGas The minimum gas value to configure for new FUND sucker mappings targeting `chainId`.
+    function setFundSuckerMinGas(uint256 chainId, uint32 minGas) external override {
+        if (msg.sender != _DEPLOYER) revert HomerunDeployer_Unauthorized(msg.sender);
+
+        fundSuckerMinGasOf[chainId] = minGas;
+
+        emit FundSuckerMinGasUpdated({chainId: chainId, minGas: minGas, caller: msg.sender});
     }
 
     //*********************************************************************//
@@ -816,7 +826,7 @@ contract HomerunDeployer is ERC2771Context, ReentrancyGuard, IERC721Receiver, IH
             // Bridge USDC to that chain's USDC, pairing with the same-address peer the omnichain deployer derives.
             JBTokenMapping[] memory mappings = new JBTokenMapping[](1);
             mappings[0] = JBTokenMapping({
-                localToken: USDC, minGas: FUND_SUCKER_MIN_GAS, remoteToken: bytes32(uint256(uint160(remoteUsdc)))
+                localToken: USDC, minGas: fundSuckerMinGasOf[remoteChain], remoteToken: bytes32(uint256(uint160(remoteUsdc)))
             });
             deployerConfigurations[i] = JBSuckerDeployerConfig({
                 deployer: IJBSuckerDeployer(peerSuckerDeployers[i]), peer: bytes32(0), mappings: mappings
