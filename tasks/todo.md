@@ -580,3 +580,25 @@ Metadata and whitespace validation passed. Comparing parsed lockfiles after norm
 ### Review
 
 Candidate SHA25691b1f6405530cf81760b28622f572f1b9ced87ea306577078c07cf388087eb41, SDK source85b2e33; consumer source86ef1896ec03137e7e69129d522e32c455bc9141. Node26.13.1/npm12.0.1. Exact-lock npm ci, all2671 non-core package manifests unchanged, nested dependencies preserved,1939 packed files verified. Lint, wallet inventory, persisted indexer registry,340 Node tests,2980 Vitest tests in187files, production build, separate TypeScript check and88 contract tests passed. Original budget check failed by seven bytes solely on /create/success. Locked6.3.1 tar matched lock SHA512 and baseline budget passed; the candidate adds184bytes on this route. Raising its ceiling alone to265KiB makes all13 route budgets pass on the retained candidate build. No application or dependency manifest changes. PR merge remains with parent reviewer.
+
+# Server memory hardening (2026-11-30)
+
+Resources: `/Users/jango/Documents/jb/v6/evm/AGENTS.md`, `/Users/jango/Documents/jb/v6/evm/workflow/ponytail/SKILL.md`, `/Users/jango/Documents/jb/v6/evm/docs/PLAN_REFINEMENT.md`. Worktree `.worktrees/memory-hardening` on `fix/server-memory-hardening` from origin/main.
+
+- [x] Check what applies: the image is node alpine (musl), the server is `node server.js` from the standalone output, NODE_OPTIONS is unset, no file in the repository imports sharp, so the sharp limits do not apply; railway.json restarts ON_FAILURE up to 3 times.
+- [x] Edit the final Dockerfile stage only.
+- [x] Run lint, typecheck, tests and build.
+- [x] Open a PR against main, no merge, no deploy.
+
+## Plan refinement
+
+- **Objective:** Bound the Next server's memory in the image itself so a crawl cannot ratchet the process toward the container limit as it did on juicebox-money (1.4 GB to 8.6 GB, never released); success is a runner-stage diff of a line or two with every existing check still passing.
+- **System fit:** The Dockerfile's final stage owns the server's runtime environment and Railway builds and runs it from main; application code, build stages, railway.json and the 4 GB Railway memory cap (the backstop) are unaffected.
+- **Reuse and simplicity:** Add `NODE_OPTIONS=--max-old-space-size=2048` to the existing ENV line; MALLOC_ARENA_MAX is skipped because it is a glibc setting that musl ignores, and no code or abstraction is added.
+- **Evidence and unknowns:** Read on origin/main: the image is node alpine (musl), the server is `node server.js` from the standalone output, NODE_OPTIONS is unset, no file in the repository imports sharp, so the sharp limits do not apply; railway.json restarts ON_FAILURE up to 3 times. Not verified here: the built Linux image, memory under load, and whether a Railway service variable named NODE_OPTIONS overrides the image value.
+- **Verification:** `npm run lint`, `npm run typecheck`, `npm test` (which includes the container-definition test), `npm run test:live` and `npm run build` on Node 26.13.1; the hosted container job builds and runs the image on the PR.
+- **Resource budget:** One install and one pass of the checks; a failure is rerun once on a clean origin/main tree to tell an existing failure from a new one, and anything beyond the Dockerfile needing a change triggers a replan.
+
+### Review
+
+Node 26.13.1, npm 12.0.1 exact-lock install. Lint, wallet boundaries, indexer registry, 340 Node tests (container-definition included), 2991 Vitest tests in 189 files, production build, typecheck and route budgets passed. A throwaway container on the same base image tag reported the flag in NODE_OPTIONS and a V8 heap limit of 2144 MB. Not verified: the full image build, memory under load, and the deployed service; merging redeploys production and stays with the owner.
