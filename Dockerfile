@@ -30,6 +30,8 @@ RUN npm run build
 
 FROM base
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
+# Bounds the server's V8 heap so sustained load cannot grow it toward the container's memory limit.
+ENV NODE_OPTIONS=--max-old-space-size=2048
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
